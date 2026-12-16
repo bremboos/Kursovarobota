@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Спотворення зображень при афінних перетвореннях — Веб-лабораторія</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/chart.umd.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js'"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge">3НФ + FastAPI</div>
+      <div>
+        <h1>Спотворення зображень при афінних перетвореннях</h1>
+        <p class="subtitle">Дослідження геометричних моментів, інваріантів подібності Ху та афінних інваріантів Флуссера</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="healthBadge" class="status-pill">Перевірка БД...</span>
+      <a href="/docs" target="_blank" rel="noopener" class="btn btn-outline btn-sm">OpenAPI / Swagger</a>
+    </div>
+  </header>
+
+  <nav class="tabs-nav" aria-label="Головна навігація">
+    <button class="tab-btn active" data-tab="tab-lab">1. Лабораторія перетворень</button>
+    <button class="tab-btn" data-tab="tab-journal">
+      2. Журнал експериментів (БД)
+      <span id="journalCountBadge" class="count-chip">0</span>
+    </button>
+    <button class="tab-btn" data-tab="tab-analytics">3. Аналітика та графіки</button>
+  </nav>
+
+  <main class="container">
+    <!-- ==================== ВКЛАДКА 1: ЛАБОРАТОРІЯ ПЕРЕТВОРЕНЬ ==================== -->
+    <section id="tab-lab" class="tab-panel active">
+      <div class="lab-grid">
+        <!-- Ліва панель керування -->
+        <aside class="control-sidebar">
+          <div class="card">
+            <h2 class="card-title">1. Вибір та завантаження зображення</h2>
+            <label class="field-label" for="imageSelect">Активне зображення (460×460):</label>
+            <div class="row-inline">
+              <select id="imageSelect" class="input-control"></select>
+              <button id="deleteImageBtn" class="btn btn-danger btn-sm" title="Видалити завантажене фото" hidden>Видалити</button>
+            </div>
+
+            <details class="upload-spoiler">
+              <summary>Завантажити власне фото (.png / .jpg)...</summary>
+              <form id="uploadForm" class="upload-form">
+                <label class="field-label" for="uploadFile">Файл зображення:</label>
+                <input type="file" id="uploadFile" name="file" accept=".png,.jpg,.jpeg,.bmp,.webp" required class="input-control" />
+
+                <label class="field-label" for="uploadName">Назва в каталозі (необов'язково):</label>
+                <input type="text" id="uploadName" name="name" placeholder="Напр., Деталь №4" maxlength="120" class="input-control" />
+
+                <label class="field-label" for="uploadThreshold">
+                  Поріг відсікання шуму фону: <strong id="uploadThresholdVal">25</strong>
+                </label>
+                <input type="range" id="uploadThreshold" name="bg_threshold" min="0" max="180" value="25" />
+
+                <button type="submit" class="btn btn-primary btn-block">Завантажити в каталог БД</button>
+              </form>
+            </details>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">2. Параметри афінного перетворення</h2>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Поворот θ:</span><code id="val_angle">+0.0°</code></div>
+              <input type="range" id="sl_angle" min="-180" max="180" step="0.5" value="0" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Масштаб s<sub>x</sub>:</span><code id="val_sx">1.00</code></div>
+              <input type="range" id="sl_sx" min="0.30" max="1.50" step="0.01" value="1.00" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Масштаб s<sub>y</sub>:</span><code id="val_sy">1.00</code></div>
+              <input type="range" id="sl_sy" min="0.30" max="1.50" step="0.01" value="1.00" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Скіс shear<sub>x</sub>:</span><code id="val_shear_x">+0.00</code></div>
+              <input type="range" id="sl_shear_x" min="-0.60" max="0.60" step="0.01" value="0.00" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Скіс shear<sub>y</sub>:</span><code id="val_shear_y">+0.00</code></div>
+              <input type="range" id="sl_shear_y" min="-0.60" max="0.60" step="0.01" value="0.00" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Зсув t<sub>x</sub> (пікс.):</span><code id="val_tx">+0 px</code></div>
+              <input type="range" id="sl_tx" min="-80" max="80" step="1" value="0" />
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-header"><span>Зсув t<sub>y</sub> (пікс.):</span><code id="val_ty">+0 px</code></div>
+              <input type="range" id="sl_ty" min="-80" max="80" step="1" value="0" />
+            </div>
+
+            <label class="field-label" for="interpSelect">Метод інтерполяції пікселів:</label>
+            <select id="interpSelect" class="input-control">
+              <option value="CUBIC" selected>Бікубічна (INTER_CUBIC)</option>
+              <option value="LINEAR">Білінійна (INTER_LINEAR)</option>
+              <option value="NEAREST">Найближчий сусід (INTER_NEAREST)</option>
+              <option value="LANCZOS4">Ланцоша 8×8 (INTER_LANCZOS4)</option>
+            </select>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">3. Швидкі тестові сценарії</h2>
+            <div class="btn-stack">
+              <button type="button" id="btnPresetReset" class="btn btn-secondary">Скинути (Оригінал)</button>
+              <button type="button" id="btnPresetSim" class="btn btn-accent">Тест подібності 35° + 0.8x</button>
+              <button type="button" id="btnPresetShear" class="btn btn-accent">Тест скосу 0.30</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">4. Збереження у базу даних</h2>
+            <label class="field-label" for="expTitleInput">Назва експерименту:</label>
+            <input type="text" id="expTitleInput" class="input-control" value="Тестове афінне перетворення" maxlength="200" />
+            <label class="field-label" for="expDescInput">Примітка (необов'язково):</label>
+            <input type="text" id="expDescInput" class="input-control" placeholder="Коментар для звіту..." maxlength="500" />
+            <button type="button" id="btnSaveExperiment" class="btn btn-success btn-block" style="margin-top: 10px;">
+              Зберегти експеримент у БД
+            </button>
+          </div>
+        </aside>
+
+        <!-- Права робоча область -->
+        <div class="workspace-main">
+          <div class="visual-top-grid">
+            <div class="card canvas-card">
+              <div class="canvas-title">Оригінал</div>
+              <div class="image-frame">
+                <img id="origPreviewImg" alt="Оригінал зображення" />
+              </div>
+              <div id="origCaption" class="canvas-caption">Центроїд: — | Вісь θ: —</div>
+            </div>
+
+            <div class="card canvas-card">
+              <div class="canvas-title">Після перетворення</div>
+              <div class="image-frame">
+                <img id="transPreviewImg" alt="Спотворене зображення" />
+              </div>
+              <div id="transCaption" class="canvas-caption">Центроїд: — | Вісь θ: —</div>
+            </div>
+
+            <div class="card matrix-card">
+              <div class="canvas-title">Афінна матриця M (3×3)</div>
+              <pre id="matrixPre" class="matrix-box">[ +1.0000  +0.0000    +0.00 ]
+[ +0.0000  +1.0000    +0.00 ]
+[ +0.0000  +0.0000    +1.00 ]</pre>
+              <div id="jacobianInfo" class="jacobian-box">Якобіан det(A₂ₓ₂): 1.0000</div>
+              <div class="legend-note">
+                <div><span class="dot-red"></span> Центроїд мас (x<sub>c</sub>, y<sub>c</sub>)</div>
+                <div><span class="line-cyan"></span> Головна вісь інерції θ</div>
+                <hr />
+                <div><span class="badge err-green">&lt; 2%</span> Інваріант збережено</div>
+                <div><span class="badge err-yellow">2–10%</span> Помірна похибка</div>
+                <div><span class="badge err-red">&gt; 10%</span> Характеристика зруйнована</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <div class="card-header-flex">
+              <h2 class="card-title" style="margin:0;">Порівняльна таблиця моментів та інваріантів</h2>
+              <span id="previewLatency" class="muted-tag">Оновлено миттєво</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="momentsComparisonTable">
+                <thead>
+                  <tr>
+                    <th>Характеристика</th>
+                    <th class="num-col">Оригінал</th>
+                    <th class="num-col">Після перетворення</th>
+                    <th class="num-col">Відносна похибка Δ%</th>
+                  </tr>
+                </thead>
+                <tbody id="momentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 2: ЖУРНАЛ ЕКСПЕРИМЕНТІВ (БД) ==================== -->
+    <section id="tab-journal" class="tab-panel">
+      <div class="card">
+        <div class="toolbar-row">
+          <div class="toolbar-filters">
+            <div>
+              <label class="field-label" for="filterImageSelect">Фільтр за зображенням:</label>
+              <select id="filterImageSelect" class="input-control">
+                <option value="">Усі зображення</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="filterInterpSelect">Фільтр за інтерполяцією:</label>
+              <select id="filterInterpSelect" class="input-control">
+                <option value="">Усі методи</option>
+                <option value="NEAREST">NEAREST (Найближчий сусід)</option>
+                <option value="LINEAR">LINEAR (Білінійна)</option>
+                <option value="CUBIC">CUBIC (Бікубічна)</option>
+                <option value="LANCZOS4">LANCZOS4 (Ланцоша)</option>
+              </select>
+            </div>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnSeedDemoBatch" class="btn btn-accent">
+              + Додати серію демо-експериментів
+            </button>
+            <button type="button" id="btnRefreshJournal" class="btn btn-secondary">Оновити</button>
+            <button type="button" id="btnExportCsv" class="btn btn-success">Експорт у CSV</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table" id="journalTable">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Назва експерименту</th>
+                <th>Зображення</th>
+                <th>Інтерполяція</th>
+                <th>Параметри перетворення</th>
+                <th class="num-col">Δ% Hu₁</th>
+                <th class="num-col">Δ% Hu₂</th>
+                <th class="num-col">Δ% Flusser I₁</th>
+                <th class="num-col">Δ% Flusser I₂</th>
+                <th>Дата</th>
+                <th>Дії</th>
+              </tr>
+            </thead>
+            <tbody id="journalTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 3: АНАЛІТИКА ТА ГРАФІКИ ==================== -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="card" style="margin-bottom: 14px;">
+        <div class="toolbar-row" style="margin-bottom: 0;">
+          <div class="toolbar-filters">
+            <div>
+              <label class="field-label" for="analyticsImageSelect">Зображення для серійних графіків (Sweep):</label>
+              <select id="analyticsImageSelect" class="input-control"></select>
+            </div>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnRunAnalytics" class="btn btn-primary">
+              Перебудувати графіки та SQL-зведення
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card chart-card">
+          <h3 class="card-title">
+            (а) Вплив скосу shear<sub>x</sub> (0.00 → 0.50) на інваріанти Ху vs Флуссера (INTER_CUBIC)
+          </h3>
+          <p class="chart-desc">
+            Демонструє руйнування інваріантів подібності Hu₁, Hu₂ при скосі та збереження афінних інваріантів Флуссера I₁, I₂.
+          </p>
+          <div class="chart-box">
+            <canvas id="shearChartCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <h3 class="card-title">
+            (б) Порівняння методів інтерполяції при повороті θ від 0° до 90° (Δ% Flusser I₁)
+          </h3>
+          <p class="chart-desc">
+            Показує похибку дискретизації та аліасингу тонких деталей для NEAREST, LINEAR, CUBIC і LANCZOS4.
+          </p>
+          <div class="chart-box">
+            <canvas id="rotationInterpChartCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 14px;">
+        <div class="card-header-flex">
+          <h3 class="card-title" style="margin:0;">
+            (в) Зведена статистика по базі даних (SQL GROUP BY за методами інтерполяції)
+          </h3>
+          <span id="summaryTotalsTag" class="muted-tag">Експериментів у БД: 0</span>
+        </div>
+
+        <div class="summary-split">
+          <div class="chart-box-sm">
+            <canvas id="dbSummaryChartCanvas"></canvas>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Метод інтерполяції</th>
+                  <th class="num-col">К-сть у БД</th>
+                  <th class="num-col">Сер. Δ% m₀₀</th>
+                  <th class="num-col">Макс. Δ% m₀₀</th>
+                  <th class="num-col">Сер. Δ% Hu₁</th>
+                  <th class="num-col">Сер. Δ% Hu₂</th>
+                  <th class="num-col">Сер. Δ% I₁</th>
+                  <th class="num-col">Макс. Δ% I₁</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsSummaryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Модальне вікно перегляду / редагування збереженого експерименту -->
+  <div id="experimentModal" class="modal-backdrop" hidden>
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 id="modalTitle">Деталі експерименту</h3>
+        <button type="button" id="modalCloseBtn" class="btn btn-secondary btn-sm">Закрити ✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

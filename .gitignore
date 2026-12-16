@@ -1,0 +1,21 @@
+# Віртуальне середовище Python
+.venv/
+venv/
+ENV/
+
+# Кеш Python та Pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Локальна база даних SQLite та згенеровані файли зображень
+*.db
+*.sqlite3
+storage/originals/*
+storage/results/*
+
+# Системні файли macOS та налаштування IDE
+.DS_Store
+.idea/
+.vscode/
